@@ -1,33 +1,34 @@
+import subprocess
 import os
-import cv2
-from dotenv import load_dotenv
 
-load_dotenv()
+FFMPEG = r"C:\Users\DELL\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-8.1.1-full_build\bin\ffmpeg.exe"
 
-# Camera details (loaded from .env — never commit real values)
-# See .env.example for the full list of variables.
-CAMERA_IP = os.getenv("HIK_CAMERA_IP")
-USERNAME = os.getenv("HIK_USERNAME", "admin")
-PASSWORD = os.getenv("HIK_PASSWORD", "")
+CAMERA_IP = os.getenv("CAMERA_IP")
+USERNAME = "admin"
+PASSWORD = os.getenv("CAMERA_PASSWORD")
 
-# Build the connection link
 rtsp_url = f"rtsp://{USERNAME}:{PASSWORD}@{CAMERA_IP}:554/Streaming/Channels/101"
 
-print(f"🔌 Connecting to camera at {CAMERA_IP}...")
+print("📸 Capturing frame... (takes up to 60 seconds)")
 
-# Try to connect
-cap = cv2.VideoCapture(rtsp_url)
+command = [
+    FFMPEG,
+    "-rtsp_transport", "tcp",
+    "-i", rtsp_url,
+    "-vframes", "1",
+    "test_frame.jpg",
+    "-y",
+    "-loglevel", "quiet"
+]
 
-if cap.isOpened():
-    print("✅ Camera connected successfully!")
+try:
+    subprocess.run(command, timeout=60)  # ← increased to 60 seconds
     
-    # Grab one frame
-    ret, frame = cap.read()
-    if ret:
-        # Save it as an image
-        cv2.imwrite("test_frame.jpg", frame)
-        print("📸 Saved a photo from your camera as test_frame.jpg")
-        print("   Check your CamSummary folder — you should see the image!")
-    cap.release()
-else:
-    print("❌ Could not connect. Check IP and password.")
+    if os.path.exists("test_frame.jpg") and os.path.getsize("test_frame.jpg") > 0:
+        print(f"✅ Photo saved! ({os.path.getsize('test_frame.jpg')} bytes)")
+        print("Open your CamSummary folder to see it!")
+    else:
+        print("❌ Photo not saved")
+        
+except subprocess.TimeoutExpired:
+    print("❌ Still timed out - camera stream too slow")

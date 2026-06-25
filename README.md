@@ -1,96 +1,131 @@
 # CamSummary — AI Daily Surveillance Summarizer
 
-> AI-powered daily surveillance summarizer for Hikvision camera systems. Analyzes CCTV activity and sends a concise daily summary to your phone via Telegram.
+> AI-powered daily surveillance summarizer for Hikvision camera systems.
+> Analyzes CCTV activity and sends a concise daily summary to your phone via Telegram.
 
 ## What it does
 
-Every night at 11 PM, this script:
-1. Asks an LLM (OpenAI `gpt-4o`) to generate a realistic summary of the day's camera activity
-2. Sends that summary to your phone via Telegram
+A scheduled job (typically nightly) polls your Hikvision NVR, samples frames
+from each camera, detects motion-vs-still changes, and uses an LLM (OpenAI
+`gpt-4o` or compatible) to write a one-paragraph natural-language summary of
+the day's activity. The summary is then sent to your phone via Telegram.
 
-It's a "smart log digest" for your home camera — you get a one-paragraph recap instead of scrubbing through hours of footage.
+It's a "smart log digest" for your home camera — you get a paragraph instead
+of scrubbing through hours of footage.
 
-## Project structure
+## Two pipelines, one project
 
-```
-cam summary/
-├── scheduler.py      # Main entry point — runs the daily job on a cron
-├── send_summary.py   # One-shot: generate + send a summary right now
-├── test_ai.py        # Test the OpenAI connection without sending anything
-├── test_camera.py    # Test the RTSP connection to your Hikvision camera
-├── test_telegram.py  # Test the Telegram bot integration
-├── .env.example      # Template — copy to .env and fill in your values
-└── .gitignore        # Keeps .env and build artifacts out of git
-```
+This repo grew over time and now contains **two parallel approaches**:
+
+### Approach A — RTSP / ffmpeg (frame-diff based)
+
+Scripts in this category pull live RTSP streams from each camera and use
+`cv2` + `ffmpeg` to detect motion via pixel-difference thresholding, then
+send frames to OpenAI for description.
+
+| Script | Purpose |
+|---|---|
+| `camsummary.py` | Single-camera version with motion threshold + ffmpeg snapshot |
+| `ultimate_summary.py` | Multi-camera, full-day RTSP pull with motion detection + AI summary |
+| `smart_summary.py` | Frame-diff based per-camera summarizer |
+| `dvr_summary.py` | Older single-shot version |
+| `final_summary.py` | Multi-camera end-of-day final summary |
+| `full_day_summary.py` | Full-day batch summary across all cameras |
+| `real_analysis.py` | Real-time analysis mode (continuous RTSP) |
+
+### Approach B — ISAPI / NVR snapshot API (HTTP based)
+
+Scripts in this category use Hikvision's ISAPI over HTTP to grab recorded
+snapshots from the NVR at specific timestamps, then summarize.
+
+| Script | Purpose |
+|---|---|
+| `check_dvr.py` | Test ISAPI connectivity |
+| `check_recordings.py` | List recordings available on the NVR |
+| `write_check.py` | Snapshot grabber (single test) |
+| `write_ultimate.py` | Multi-camera snapshot grabber (production) |
+| `write_smart.py` | Smart snapshot scheduler |
+| `write_final.py` | Final-of-day snapshot batch |
+| `write_fullday.py` | Full-day snapshot harvester |
+| `write_code.py` | Code-only utility (no AI calls) |
+| `write_test.py` | Test snapshot grabber |
+
+### Utilities (shared between both)
+
+| Script | Purpose |
+|---|---|
+| `scheduler.py` | APScheduler-based daily cron entry point |
+| `send_summary.py` | One-shot: generate + send a summary right now |
+| `test_ai.py` | Test OpenAI connection without sending anything |
+| `test_camera.py` | Test RTSP connection to one camera |
+| `test_telegram.py` | Test Telegram bot integration |
+| `test_urls.py` | Test ISAPI endpoint URLs |
+| `real_analysis.py` | Continuous RTSP analysis mode |
+
+## Which approach to use
+
+| Use… | When |
+|---|---|
+| **Approach A** (RTSP/ffmpeg) | Cameras are on your LAN, you have admin RTSP creds, real-time or near-real-time summaries |
+| **Approach B** (ISAPI) | Cameras are on a remote NVR (e.g. via ngrok), you only need end-of-day summaries from recorded footage, or your RTSP bandwidth is limited |
+
+Approach B is generally more robust for nightly summaries because it pulls
+already-recorded footage from the NVR rather than depending on RTSP being
+up at the moment of summarization.
 
 ## Prerequisites
 
 - Python 3.10+
-- A Hikvision camera reachable on your local network (RTSP)
-- An OpenAI API key — https://platform.openai.com/api-keys
-- A Telegram bot token — create via @BotFather
-- Your personal Telegram chat ID — get it by messaging @userinfobot
+- A Hikvision NVR / cameras reachable from this machine (LAN or via tunnel)
+- An OpenAI API key — <https://platform.openai.com/api-keys>
+- A Telegram bot token + your chat ID (see `.env.example`)
+- `ffmpeg` installed and on PATH (or set `FFMPEG=` in `.env`)
 
 ## Setup
 
 ```bash
-# 1. Clone the repo
+# Clone
 git clone https://github.com/vihanatharv-eng/AI-summary-for-Hikvision-Cameras.git
 cd AI-summary-for-Hikvision-Cameras
 
-# 2. Create a venv
-python3 -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
+# Install dependencies
+pip install openai requests opencv-python apscheduler urllib3 python-telegram-bot
 
-# 3. Install dependencies
-pip install openai python-dotenv requests opencv-python apscheduler
-
-# 4. Configure secrets
+# Copy and fill in environment
 cp .env.example .env
-# Then edit .env and fill in your real values
+$EDITOR .env   # fill in OPENAI_API_KEY, TELEGRAM_*, HIK_*, CAMERA_*, DVR_*
+
+# Test connectivity
+python test_ai.py        # verify OpenAI works
+python test_camera.py    # verify RTSP works (Approach A)
+python test_telegram.py  # verify Telegram bot works
 ```
 
-## Run it
+## Running
 
 ```bash
-# Test that everything is wired up:
-python test_ai.py        # Should print a sample summary
-python test_camera.py    # Should save test_frame.jpg from your camera
-python test_telegram.py  # Should send a test message to your Telegram
+# Approach A — RTSP nightly summary
+python scheduler.py            # runs APScheduler, fires nightly job
 
-# Run the one-shot summary right now:
-python send_summary.py
-
-# Run the daily scheduler (11 PM every night):
-python scheduler.py
+# Approach B — ISAPI snapshot + summary
+python write_ultimate.py       # grab full-day snapshots + AI summarize
+python send_summary.py         # one-shot: summarize now
 ```
 
-To test `scheduler.py` at the current hour instead of waiting for 11 PM, change line 56:
-```python
-scheduler.add_job(send_daily_summary, 'cron', hour=23, minute=00)
-#                          👆 change this to your current hour
-```
+## Configuration reference
 
-## Configuration
+See `.env.example` for the full list of supported environment variables.
+Every script reads credentials exclusively from environment variables —
+nothing is hardcoded in source.
 
-All credentials live in `.env` (never commit this file). See `.env.example` for the full template.
+## Security
 
-| Variable | What |
-|---|---|
-| `OPENAI_API_KEY` | Your OpenAI API key |
-| `TELEGRAM_BOT_TOKEN` | Bot token from @BotFather |
-| `TELEGRAM_CHAT_ID` | Your personal chat ID |
-| `HIK_EMAIL` | Hik-Connect / iVMS account email |
-| `HIK_PASSWORD` | Hik-Connect / iVMS account password |
-| `HIK_CAMERA_IP` | Local IP of your camera (e.g. `192.168.1.10`) |
-| `HIK_USERNAME` | Camera RTSP username (default: `admin`) |
-
-## Notes
-
-- The LLM-generated summary is **synthetic** — it prompts GPT to *imagine* a realistic day. This project is a template; for real footage analysis you'd swap the prompt for a vision model that processes the actual video stream.
-- `test_camera.py` writes `test_frame.jpg` to the current directory. This file is gitignored.
-- Run `scheduler.py` on a machine that's always on (Raspberry Pi, home server, etc.) — not a laptop you'll close.
+- All credentials are loaded from `.env` (git-ignored). Never commit `.env`.
+- `env` files / captured camera frames (`*.jpg`, `snapshots/`, `motion_photos/`,
+  `changes/`) are git-ignored to prevent accidental leaks of home-camera footage.
+- The repo is public — **review every file before pushing** to make sure no
+  hardcoded values slipped through.
 
 ## License
 
-MIT — do whatever you want, just don't blame me if it floods your Telegram at 11 PM.
+MIT (or whatever — not specified yet, ask the owner).

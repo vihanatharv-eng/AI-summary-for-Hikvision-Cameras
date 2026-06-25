@@ -21,13 +21,24 @@ ENV/
 .mypy_cache/
 .ruff_cache/
 
-# Test output artifacts (camera frame grabs, recordings)
-test_frame.jpg
-test_frame.png
+# Camera frame captures — privacy: do NOT commit snapshots / recordings
+*.jpg
+*.jpeg
+*.png
 *.mp4
 *.avi
 *.mkv
 *.h264
+snapshots/
+snapshots/**
+motion_photos/
+motion_photos/**
+changes/
+changes/**
+test_frame.*
+test_cam*.jpg
+camera_*.jpg
+live_frame.jpg
 
 # Logs
 *.log
