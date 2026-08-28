@@ -89,7 +89,7 @@ git clone https://github.com/vihanatharv-eng/AI-summary-for-Hikvision-Cameras.gi
 cd AI-summary-for-Hikvision-Cameras
 
 # Install dependencies
-pip install openai requests opencv-python apscheduler urllib3 python-telegram-bot
+pip install -r requirements.txt
 
 # Copy and fill in environment
 cp .env.example .env
@@ -128,4 +128,4 @@ nothing is hardcoded in source.
 
 ## License
 
-MIT (or whatever — not specified yet, ask the owner).
+MIT — see [LICENSE](LICENSE).

@@ -1,0 +1,15 @@
+# CamSummary — Python dependencies
+#
+# Install with:
+#   pip install -r requirements.txt
+#
+# Pin notes: these are minimum working versions. If you hit an
+# incompatibility after upgrading, pin to the exact versions you tested.
+
+openai>=1.30.0
+requests>=2.31.0
+opencv-python>=4.8.0
+APScheduler>=3.10.0
+urllib3>=2.0.0
+python-dotenv>=1.0.0
+numpy>=1.24.0
