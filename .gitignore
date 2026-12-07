@@ -63,3 +63,6 @@ dist/
 # Report evidence output (contains camera frames)
 report_evidence/
 report_evidence_*.zip
+
+# Simulation output
+evaluation/out/
