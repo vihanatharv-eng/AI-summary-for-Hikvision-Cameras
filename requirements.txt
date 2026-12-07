@@ -13,3 +13,6 @@ APScheduler>=3.10.0
 urllib3>=2.0.0
 python-dotenv>=1.0.0
 numpy>=1.24.0
+
+# Report evidence script (report_run.py)
+matplotlib>=3.7.0
